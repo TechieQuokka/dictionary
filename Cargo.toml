@@ -1,0 +1,25 @@
+[package]
+name = "dictionary"
+version = "1.0.0"
+edition = "2024"
+description = "Offline English-Korean dictionary TUI with real-time autocomplete and spelling correction"
+license = "PolyForm-Noncommercial-1.0.0"
+repository = "https://github.com/TechieQuokka/dictionary"
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+crossterm = "0.29.0"
+dirs = "7.0.0"
+flate2 = "1.1.11"
+fst = { version = "0.4.7", features = ["levenshtein"] }
+memmap2 = "0.9.12"
+ratatui = "0.30.2"
+rkyv = "0.8.18"
+rphonetic = "4.0.2"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+strsim = "0.11.1"
+
+[dev-dependencies]
+tempfile = "3.27.0"

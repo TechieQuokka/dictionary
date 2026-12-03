@@ -1,0 +1,5 @@
+/target
+
+# Large downloaded source data (indexes are written to the user data directory)
+/data/raw/*
+!/data/raw/.gitkeep
