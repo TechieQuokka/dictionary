@@ -1,6 +1,6 @@
 //! Prints search results and timings for queries, without the TUI.
 //!
-//! Usage: cargo run --release --example search_probe -- app recieve teh fone
+//! Usage: cargo run --release --example search_probe -- app recieve teh fone 사과
 
 use std::time::Instant;
 
@@ -33,16 +33,24 @@ fn main() -> anyhow::Result<()> {
         );
 
         if let Some(entry) = result.hits.first().and_then(|h| dict.entry(h.index)) {
-            let sense = &entry.senses[0];
-            let glosses: Vec<&str> = sense.glosses.iter().map(|g| g.as_str()).collect();
-            println!(
-                "{:<12} {:>10}  -> {} [{}] {}\n",
-                "",
-                "",
-                entry.word,
-                sense.pos,
-                glosses.join(", ")
-            );
+            // Meanings in the other language first, then English definitions.
+            let sense = entry.senses.first().or(entry.definitions.first());
+            if let Some(sense) = sense {
+                let glosses: Vec<&str> = sense.glosses.iter().map(|g| g.as_str()).collect();
+                println!(
+                    "{:<12} {:>10}  -> {} [{}] {}",
+                    "",
+                    "",
+                    entry.word,
+                    sense.pos,
+                    glosses.join(", ")
+                );
+            }
+            let bases: Vec<&str> = entry.bases.iter().map(|b| b.as_str()).collect();
+            if !bases.is_empty() {
+                println!("{:<12} {:>10}  -> base: {}", "", "", bases.join(", "));
+            }
+            println!();
         }
     }
     Ok(())

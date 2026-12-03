@@ -8,7 +8,10 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use fst::MapBuilder;
 
-use super::{ENTRIES_FILE, EntryTable, PHONETIC_FILE, WORDS_FILE, phonetic_key};
+use super::{
+    ArchivedEntryTable, ENTRIES_FILE, EntryTable, FORMAT_FILE, PHONETIC_FILE, WORDS_FILE,
+    format_stamp, phonetic_key,
+};
 use crate::model::Entry;
 use crate::search::phonetic::PhoneticEncoder;
 
@@ -22,12 +25,19 @@ pub struct BuildStats {
 /// Writes all index files into `dir`, creating it if needed.
 ///
 /// Entries are sorted and deduplicated by key, so their positions become the fst values.
+/// `entries.bin` is validated here, once, so the reader can skip validation; the
+/// `format` file is written last, so an interrupted build is detected on open.
 pub fn write(
     dir: &Path,
     mut entries: Vec<Entry>,
     frequencies: &HashMap<String, u64>,
 ) -> Result<BuildStats> {
     fs::create_dir_all(dir).with_context(|| format!("failed to create {}", dir.display()))?;
+    let format_path = dir.join(FORMAT_FILE);
+    if format_path.exists() {
+        fs::remove_file(&format_path)
+            .with_context(|| format!("failed to remove {}", format_path.display()))?;
+    }
 
     entries.sort_by_key(Entry::key);
     entries.dedup_by_key(|e| e.key());
@@ -59,8 +69,13 @@ pub fn write(
     };
     let bytes =
         rkyv::to_bytes::<rkyv::rancor::Error>(&table).context("failed to serialize entries")?;
+    drop(table);
+    rkyv::access::<ArchivedEntryTable, rkyv::rancor::Error>(&bytes)
+        .context("serialized entries failed validation")?;
     let path = dir.join(ENTRIES_FILE);
     fs::write(&path, &bytes).with_context(|| format!("failed to write {}", path.display()))?;
+    fs::write(&format_path, format_stamp(bytes.len() as u64))
+        .with_context(|| format!("failed to write {}", format_path.display()))?;
 
     Ok(BuildStats {
         words: keys.len(),

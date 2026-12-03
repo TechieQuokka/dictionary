@@ -3,6 +3,7 @@
 //! - `words.fst`: lowercased headword -> entry index (autocomplete, spelling correction)
 //! - `phonetic.fst`: `code \0 word` -> entry index (Double Metaphone lookup)
 //! - `entries.bin`: rkyv-archived [`EntryTable`] (entries and word frequencies)
+//! - `format`: [`FORMAT_VERSION`] and the size of `entries.bin`, written last
 
 pub mod reader;
 pub mod writer;
@@ -18,6 +19,15 @@ use crate::model::Entry;
 pub const WORDS_FILE: &str = "words.fst";
 pub const PHONETIC_FILE: &str = "phonetic.fst";
 pub const ENTRIES_FILE: &str = "entries.bin";
+pub const FORMAT_FILE: &str = "format";
+
+/// Version of the on-disk layout. Bump it whenever [`EntryTable`] or [`Entry`] changes.
+pub const FORMAT_VERSION: u32 = 2;
+
+/// Contents of the `format` file for an `entries.bin` of `entries_size` bytes.
+pub fn format_stamp(entries_size: u64) -> String {
+    format!("dictionary-index {FORMAT_VERSION} {entries_size}\n")
+}
 
 /// Environment variable that overrides the index directory.
 pub const DATA_ENV: &str = "DICTIONARY_DATA";

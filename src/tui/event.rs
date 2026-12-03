@@ -22,6 +22,8 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Esc => app.clear(),
         KeyCode::Up => app.select_previous(),
         KeyCode::Down => app.select_next(),
+        KeyCode::PageUp => app.page_up(),
+        KeyCode::PageDown => app.page_down(),
         KeyCode::Enter => app.accept(),
         _ => {}
     }

@@ -32,8 +32,8 @@ impl PhoneticEncoder {
     }
 }
 
-/// Indexes of entries that sound like `query` (sorted, unique).
-pub fn candidates(dict: &Dictionary, query: &str) -> Vec<u64> {
+/// `(index, key)` of entries that sound like `query` (sorted, unique).
+pub fn candidates(dict: &Dictionary, query: &str) -> Vec<(u64, String)> {
     let mut out = Vec::new();
     for code in PhoneticEncoder::default().codes(query) {
         let low = phonetic_prefix(&code);
@@ -42,8 +42,10 @@ pub fn candidates(dict: &Dictionary, query: &str) -> Vec<u64> {
         *high.last_mut().expect("prefix ends with the separator") += 1;
 
         let mut stream = dict.phonetic().range().ge(&low).lt(&high).into_stream();
-        while let Some((_, index)) = stream.next() {
-            out.push(index);
+        while let Some((key, index)) = stream.next() {
+            // Keys are `code \0 word`; the word is the entry's key.
+            let word = &key[low.len()..];
+            out.push((index, String::from_utf8_lossy(word).into_owned()));
         }
     }
     out.sort_unstable();

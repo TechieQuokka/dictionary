@@ -23,20 +23,80 @@ pub const WORDS: &[(&str, &str, u64)] = &[
     ("Tehran", "테헤란", 50),
 ];
 
+/// Number of English definitions of "lengthy", enough to need scrolling.
+#[allow(dead_code)]
+pub const LENGTHY_DEFINITIONS: usize = 30;
+
+fn sense(pos: &str, gloss: &str) -> Sense {
+    Sense {
+        pos: pos.to_owned(),
+        note: None,
+        glosses: vec![gloss.to_owned()],
+    }
+}
+
+/// Entries without Korean meanings, linked to base words, or Korean.
+fn extra_entries() -> Vec<Entry> {
+    vec![
+        Entry {
+            word: "child".to_owned(),
+            senses: vec![sense("noun", "아이")],
+            ..Entry::default()
+        },
+        Entry {
+            word: "children".to_owned(),
+            definitions: vec![sense("noun", "plural of child")],
+            bases: vec!["child".to_owned()],
+            ..Entry::default()
+        },
+        Entry {
+            word: "fone".to_owned(),
+            definitions: vec![sense("noun", "plural of foe")],
+            ..Entry::default()
+        },
+        Entry {
+            word: "cluster".to_owned(),
+            definitions: vec![sense("noun", "A group of items close to each other.")],
+            ..Entry::default()
+        },
+        Entry {
+            word: "lengthy".to_owned(),
+            definitions: (1..=LENGTHY_DEFINITIONS)
+                .map(|i| sense("adj", &format!("definition {i}")))
+                .collect(),
+            ..Entry::default()
+        },
+        Entry {
+            word: "사과".to_owned(),
+            senses: vec![sense("noun", "apple"), sense("noun", "apology")],
+            ..Entry::default()
+        },
+        Entry {
+            word: "사과나무".to_owned(),
+            senses: vec![sense("noun", "apple tree")],
+            ..Entry::default()
+        },
+    ]
+}
+
+/// Number of words in the fixture dictionary.
+#[allow(dead_code)]
+pub fn word_count() -> usize {
+    WORDS.len() + extra_entries().len()
+}
+
 /// Builds the fixture dictionary. Keep the `TempDir` alive while using the dictionary.
 pub fn build() -> (TempDir, Dictionary) {
-    let entries = WORDS
+    let mut entries: Vec<Entry> = WORDS
         .iter()
         .map(|&(word, gloss, _)| Entry {
             word: word.to_owned(),
             ipa: (word == "apple").then(|| "/ˈæp.əl/".to_owned()),
-            senses: vec![Sense {
-                pos: "noun".to_owned(),
-                note: None,
-                glosses: vec![gloss.to_owned()],
-            }],
+            senses: vec![sense("noun", gloss)],
+            ..Entry::default()
         })
         .collect();
+    entries.extend(extra_entries());
     let frequencies: HashMap<String, u64> = WORDS
         .iter()
         .map(|&(word, _, freq)| (word.to_lowercase(), freq))
@@ -44,7 +104,7 @@ pub fn build() -> (TempDir, Dictionary) {
 
     let dir = tempfile::tempdir().unwrap();
     let stats = writer::write(dir.path(), entries, &frequencies).unwrap();
-    assert_eq!(stats.words, WORDS.len());
+    assert_eq!(stats.words, word_count());
     let dict = Dictionary::open(dir.path()).unwrap();
     (dir, dict)
 }

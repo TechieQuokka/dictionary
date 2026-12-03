@@ -1,13 +1,15 @@
 //! Memory-maps the built files and looks up entries.
 
-use std::fs::File;
+use std::fs::{self, File};
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 use fst::Map;
 use memmap2::Mmap;
 
-use super::{ArchivedEntryTable, ENTRIES_FILE, PHONETIC_FILE, WORDS_FILE};
+use super::{
+    ArchivedEntryTable, ENTRIES_FILE, FORMAT_FILE, PHONETIC_FILE, WORDS_FILE, format_stamp,
+};
 use crate::model::ArchivedEntry;
 
 /// A read-only dictionary backed by memory-mapped index files.
@@ -18,28 +20,53 @@ pub struct Dictionary {
 }
 
 impl Dictionary {
-    /// Opens the index files in `dir` and validates `entries.bin` once.
+    /// Opens the index files in `dir`.
+    ///
+    /// `entries.bin` is not validated here, because that reads the whole file:
+    /// build_dict validates it when writing, and the `format` file confirms that
+    /// it was written completely by a build with the current layout.
     pub fn open(dir: &Path) -> Result<Self> {
         let words = open_fst(&dir.join(WORDS_FILE))?;
         let phonetic = open_fst(&dir.join(PHONETIC_FILE))?;
 
         let path = dir.join(ENTRIES_FILE);
         let entries = map_file(&path)?;
-        let table = rkyv::access::<ArchivedEntryTable, rkyv::rancor::Error>(&entries)
-            .with_context(|| format!("{} is corrupted", path.display()))?;
-        if table.entries.len() != words.len() || table.frequencies.len() != words.len() {
-            bail!("index files are out of sync; rebuild them with build_dict");
+        let format_path = dir.join(FORMAT_FILE);
+        let stamp = fs::read_to_string(&format_path).unwrap_or_default();
+        if stamp != format_stamp(entries.len() as u64) {
+            bail!(
+                "index files in {} are missing, incomplete, or from an older version; \
+                 rebuild them with build_dict",
+                dir.display()
+            );
         }
 
-        Ok(Self {
+        let dict = Self {
             words,
             phonetic,
             entries,
-        })
+        };
+        let table = dict.table();
+        if table.entries.len() != dict.words.len() || table.frequencies.len() != dict.words.len() {
+            bail!("index files are out of sync; rebuild them with build_dict");
+        }
+        Ok(dict)
+    }
+
+    /// Opens the index files in `dir` and fully validates `entries.bin`.
+    /// Slower than [`Self::open`]: it reads the whole file.
+    pub fn open_verified(dir: &Path) -> Result<Self> {
+        let dict = Self::open(dir)?;
+        let path = dir.join(ENTRIES_FILE);
+        rkyv::access::<ArchivedEntryTable, rkyv::rancor::Error>(&dict.entries)
+            .with_context(|| format!("{} is corrupted", path.display()))?;
+        Ok(dict)
     }
 
     fn table(&self) -> &ArchivedEntryTable {
-        // SAFETY: the bytes were validated in `open`, and the read-only mapping never changes.
+        // SAFETY: build_dict validated these bytes before writing them, and the `format`
+        // file (checked in `open`) shows they are the complete output of that build.
+        // The read-only mapping never changes while mapped.
         unsafe { rkyv::access_unchecked::<ArchivedEntryTable>(&self.entries) }
     }
 
@@ -63,6 +90,11 @@ impl Dictionary {
             .ok()
             .and_then(|i| self.table().frequencies.get(i))
             .map_or(0, |f| f.to_native())
+    }
+
+    /// Entry of an exact lowercased key.
+    pub fn entry_by_key(&self, key: &str) -> Option<&ArchivedEntry> {
+        self.entry(self.get(key)?)
     }
 
     /// Index of an exact lowercased key.

@@ -10,9 +10,9 @@ pub fn max_distance(query: &str) -> u32 {
     if query.chars().count() <= 4 { 1 } else { 2 }
 }
 
-/// Indexes of entries within [`max_distance`] of `query`, plus adjacent
+/// `(index, key)` of entries within [`max_distance`] of `query`, plus adjacent
 /// transpositions (e.g. "teh" -> "the"), which plain Levenshtein counts as 2 edits.
-pub fn candidates(dict: &Dictionary, query: &str) -> Vec<u64> {
+pub fn candidates(dict: &Dictionary, query: &str) -> Vec<(u64, String)> {
     let mut out = Vec::new();
 
     // Building the automaton can fail for long queries; fall back to a smaller distance.
@@ -21,8 +21,8 @@ pub fn candidates(dict: &Dictionary, query: &str) -> Vec<u64> {
         .find_map(|distance| Levenshtein::new(query, distance).ok());
     if let Some(automaton) = automaton {
         let mut stream = dict.words().search(automaton).into_stream();
-        while let Some((_, index)) = stream.next() {
-            out.push(index);
+        while let Some((key, index)) = stream.next() {
+            out.push((index, String::from_utf8_lossy(key).into_owned()));
         }
     }
 
@@ -35,7 +35,7 @@ pub fn candidates(dict: &Dictionary, query: &str) -> Vec<u64> {
         swapped.swap(i - 1, i);
         let swapped: String = swapped.into_iter().collect();
         if let Some(index) = dict.get(&swapped) {
-            out.push(index);
+            out.push((index, swapped));
         }
     }
 
